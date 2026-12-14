@@ -13,13 +13,15 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.Toast
 
-class MainActivity : Activity(), Menu.Actions, PanelView.Host {
+class MainActivity : Activity(), Menu.Actions, PanelView.Host, WaspView.Host {
 
     private lateinit var synth: Synth
     private lateinit var menu: Menu
     private lateinit var panel: PanelView
+    private lateinit var waspView: WaspView
     private lateinit var midi: MidiInput
     private var refreshing = false
 
@@ -27,8 +29,14 @@ class MainActivity : Activity(), Menu.Actions, PanelView.Host {
         override fun run() {
             if (!refreshing) return
             synth.pollNative()
-            panel.refreshSeqState()
-            panel.invalidate()
+            NativeEngine.waspPoll()
+            if (waspView.visibility == View.VISIBLE) {
+                waspView.refresh()
+                waspView.invalidate()
+            } else {
+                panel.refreshSeqState()
+                panel.invalidate()
+            }
             panel.postDelayed(this, 30)
         }
     }
@@ -42,10 +50,20 @@ class MainActivity : Activity(), Menu.Actions, PanelView.Host {
         synth.init()
         menu = Menu(synth)
         menu.actions = this
-        panel = PanelView(this, synth, menu)
+        Wasp.init()
+        val gui = GuiAssets(this)
+        panel = PanelView(this, synth, menu, gui)
         panel.host = this
-        setContentView(panel)
+        waspView = WaspView(this, synth, gui)
+        waspView.host = this
+        waspView.visibility = View.GONE
+        setContentView(FrameLayout(this).apply {
+            addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(waspView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        })
         midi = MidiInput(applicationContext)
+        midi.onNote = { note, on -> NativeEngine.waspNote(note, on) }
+        if (intent?.getBooleanExtra("wasp", false) == true) showWasp()
         hideSystemBars()
     }
 
@@ -152,6 +170,48 @@ class MainActivity : Activity(), Menu.Actions, PanelView.Host {
             .setMessage("Delete \"${currentPresetName()}\"?")
             .setPositiveButton("Delete") { _, _ -> if (!synth.deleteCurrentPreset()) toast("Could not delete the preset") }
             .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    // ── WASP ─────────────────────────────────────────────────────────────────
+    override fun showWasp() {
+        waspView.refresh()
+        waspView.visibility = View.VISIBLE
+        panel.visibility = View.GONE
+    }
+
+    override fun back() {
+        panel.visibility = View.VISIBLE
+        waspView.visibility = View.GONE
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (waspView.visibility == View.VISIBLE) back()
+        else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    override fun showSlotMenu(slot: Int) {
+        val full = NativeEngine.waspSlotFull(slot)
+        val items = mutableListOf("Store current pattern here")
+        if (full) items += listOf("Recall", "Copy", "Add to chain", "Clear")
+        items += "Paste"
+        AlertDialog.Builder(this)
+            .setTitle("Slot ${Wasp.slotName(slot)}" + if (full) "" else " (empty)")
+            .setItems(items.toTypedArray()) { _, which ->
+                when (items[which]) {
+                    "Store current pattern here" -> NativeEngine.waspSlotOp(Wasp.SLOT_STORE, slot)
+                    "Recall" -> NativeEngine.waspSlotOp(Wasp.SLOT_RECALL, slot)
+                    "Copy" -> NativeEngine.waspSlotOp(Wasp.SLOT_COPY, slot)
+                    "Paste" -> if (!NativeEngine.waspSlotOp(Wasp.SLOT_PASTE, slot)) toast("Copy a slot first")
+                    "Clear" -> NativeEngine.waspSlotOp(Wasp.SLOT_CLEAR, slot)
+                    "Add to chain" -> {
+                        val chain = NativeEngine.waspChain().toMutableList()
+                        if (chain.size < 32) { chain += slot; NativeEngine.waspSetChain(chain.toIntArray()) }
+                    }
+                }
+                waspView.invalidate()
+            }
             .show()
     }
 

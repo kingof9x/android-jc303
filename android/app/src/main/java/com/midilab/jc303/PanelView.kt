@@ -29,17 +29,17 @@ import kotlin.math.roundToInt
  *   long-press gen = Shift / Alt gen; long-press DRIVE = pick / import an overdrive model; swipe up/down on the keyboard = mouse wheel (octave).
  */
 @SuppressLint("ViewConstructor")
-class PanelView(context: Context, private val synth: Synth, private val menu: Menu) : View(context) {
+class PanelView(context: Context, private val synth: Synth, private val menu: Menu, private val gui: GuiAssets) : View(context) {
 
     interface Host {
         fun showTuningMenu()
         fun showGenerateMenu()
         fun showOverdriveMenu()
+        fun showWasp()
     }
 
     var host: Host? = null
 
-    private val gui = GuiAssets(context)
     private val seqState = IntArray(NativeEngine.SEQ_STATE_SIZE)
     var selectedStep = 0
         private set
@@ -184,6 +184,28 @@ class PanelView(context: Context, private val synth: Synth, private val menu: Me
             } else {
                 controls += Knob(x, 80f, medium, gui.knobLarge, label, true, 16f) { id }
             }
+        }
+
+        // to the WASP sequencer (the strip beside the logo is free on the desktop panel)
+        controls += object : Control(RectF(770f, 30f, 900f, 62f)) {
+            var pressed = false
+            override fun draw(c: Canvas) {
+                fillPaint.style = Paint.Style.FILL
+                fillPaint.color = if (pressed) 0xff3a3a1a.toInt() else 0xff1c1c1c.toInt()
+                c.drawRoundRect(rect, 6f, 6f, fillPaint)
+                fillPaint.color = 0xffe8b800.toInt()
+                for (i in 0 until 5) {       // wasp stripes
+                    val x = rect.left + 8f + i * 7f
+                    c.drawRect(x, rect.top + 6f, x + 3.5f, rect.bottom - 6f, fillPaint)
+                }
+                lcdPaint.textSize = 12f
+                lcdPaint.textAlign = Paint.Align.LEFT
+                lcdPaint.color = 0xffe8b800.toInt()
+                c.drawText("WASP >", rect.left + 48f, rect.centerY() + 6f, lcdPaint)
+                lcdPaint.color = 0xff9bea81.toInt()
+            }
+            override fun down(x: Float, y: Float) { pressed = true }
+            override fun up(x: Float, y: Float, tap: Boolean) { pressed = false; if (tap) host?.showWasp() }
         }
 
         // LCD menu

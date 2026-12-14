@@ -58,4 +58,28 @@ object NativeEngine {
     @JvmStatic external fun getPattern(): ByteArray
     @JvmStatic external fun setPattern(data: ByteArray): Boolean
     @JvmStatic external fun markSeqOffsetsApplied()
+
+    // ── WASP sequencer (UI thread) ──────────────────────────────────────────
+    @JvmStatic external fun waspParamIds(): Array<String>
+    @JvmStatic external fun waspScaleNames(): Array<String>
+    @JvmStatic external fun waspDivisionNames(): Array<String>
+    @JvmStatic external fun waspGet(param: Int): Int
+    @JvmStatic external fun waspSet(param: Int, value: Int)
+    @JvmStatic external fun waspGenerate()
+    @JvmStatic external fun waspLocked(layer: Int): Boolean
+    @JvmStatic external fun waspSetLock(layer: Int, on: Boolean)
+    @JvmStatic external fun waspStep(layer: Int, step: Int): Int
+    @JvmStatic external fun waspSetStep(layer: Int, step: Int, value: Int)
+    @JvmStatic external fun waspRendered(out: IntArray)
+    @JvmStatic external fun waspPlayState(out: IntArray)
+    @JvmStatic external fun waspTransport(play: Boolean)
+    @JvmStatic external fun waspSlotFull(slot: Int): Boolean
+    @JvmStatic external fun waspSlotOp(op: Int, slot: Int): Boolean
+    @JvmStatic external fun waspChain(): IntArray
+    @JvmStatic external fun waspSetChain(chain: IntArray)
+    @JvmStatic external fun waspChainPlay(on: Boolean)
+    @JvmStatic external fun waspNote(note: Int, on: Boolean)
+    @JvmStatic external fun waspPoll()
+    @JvmStatic external fun waspSave(): ByteArray
+    @JvmStatic external fun waspLoad(data: ByteArray): Boolean
 }

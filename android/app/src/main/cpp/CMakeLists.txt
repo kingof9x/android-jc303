@@ -38,6 +38,7 @@ file(GLOB OPEN303_SOURCES "${JC303_SRC}/dsp/open303/*.cpp")
 add_library(jc303 SHARED
     jni_bridge.cpp
     Engine.cpp
+    Wasp.cpp
     NeuralOverdrive.cpp
     ${OPEN303_SOURCES}
     "${JC303_SRC}/dsp/open303/fft4g.c"

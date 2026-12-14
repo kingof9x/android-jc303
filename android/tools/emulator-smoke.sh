@@ -43,7 +43,23 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 
 adb shell input tap $(to_px 497 365)      # PLAY/STOP
 sleep 3
 shot 02-playing
-adb shell input tap $(to_px 497 365)
+adb shell input tap $(to_px 497 365)      # stop
+
+# WASP: the button beside the logo, then PLAY, EDIT and SLOTS
+adb shell input tap $(to_px 835 46)
+sleep 2
+shot 03-wasp-main
+adb shell input tap $(to_px 244 28)       # WASP play
+sleep 3
+shot 04-wasp-playing
+adb shell input tap $(to_px 752 28)       # EDIT
+sleep 2
+shot 05-wasp-edit
+adb shell input tap $(to_px 862 28)       # SLOTS
+adb shell input tap $(to_px 90 130)       # store in A1
+sleep 2
+shot 06-wasp-slots
+adb shell input tap $(to_px 244 28)       # stop
 
 echo "----- app log -----"
 adb logcat -d -s AndroidRuntime:E jc303:V DEBUG:V libc:F | tail -80

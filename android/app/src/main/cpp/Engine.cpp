@@ -56,6 +56,7 @@ void Engine::prepare (double newSampleRate)
     sampleRate = newSampleRate;
     open303Core.setSampleRate (sampleRate);
     guitarML.prepare (sampleRate);
+    wasp.prepare (sampleRate);
     overdriveMix.prepare (sampleRate);
     overdriveDisperser.prepare (sampleRate);
     preVcaOverdrive.prepare (sampleRate);
@@ -381,7 +382,11 @@ void Engine::applySeqCommands()
 
     switch ((SeqCommand) cmd)
     {
-        case SeqCommand::Play: seq.start(); break;
+        case SeqCommand::Play:
+            if (waspActive.exchange (false))
+                wasp.requestStop();
+            seq.start();
+            break;
         case SeqCommand::Stop: seq.stop(); break;
         case SeqCommand::Clear:
             seq.pushUndo();
@@ -472,8 +477,37 @@ void Engine::renderBlock (int numSamples)
                 break;
             }
 
+    // MIDI clock for WASP
+    int clockTicks = 0;
+    bool clockStart = false, clockStop = false;
+    for (const auto& meta : midiIn)
+    {
+        const auto& m = meta.getMessage();
+        if (m.isMidiClock())                             ++clockTicks;
+        else if (m.isMidiStart() || m.isMidiContinue()) clockStart = true;
+        else if (m.isMidiStop())                         clockStop = true;
+    }
+    const bool waspOn = waspActive.load (std::memory_order_acquire);
+
     // no host here: the host-transport arguments are idle
-    seq.processBlock (midiIn, numSamples, false, 0.0, (double) seq.getTempo(), false, false);
+    if (waspOn)
+    {
+        if (seq.isRunning())
+            seq.stop();
+    }
+    else
+    {
+        seq.processBlock (midiIn, numSamples, false, 0.0, (double) seq.getTempo(), false, false);
+    }
+
+    wasp.process (numSamples, (double) seq.getTempo(), syncModeFor (p (P_SEQ_SYNC_MODE)) == AcidSequencer303::SyncMode::MidiClock,
+                  clockTicks, waspOn && clockStart, waspOn && clockStop,
+                  [this] (const wasp::Player::Event& e)
+                  {
+                      if (pendingCount < kPendingMax)
+                          pendingNotes[pendingCount++] = { e.velocity > 0 ? Acid303EventType::NoteOn : Acid303EventType::NoteOff,
+                                                           e.note, e.velocity, e.sampleOffset, false, false, false, e.gateSamples };
+                  });
 
     // sort the sequencer's events by sample position (insertion sort: 0..2 per block)
     for (int i = 1; i < pendingCount; ++i)
@@ -547,9 +581,10 @@ void Engine::renderBlock (int numSamples)
             }
         }
 
-        if (message.isNoteOn())
+        const bool thru = noteThru.load (std::memory_order_relaxed);
+        if (message.isNoteOn() && thru)
             open303Core.noteOn (message.getNoteNumber(), message.getVelocity(), 0);
-        else if (message.isNoteOff())
+        else if (message.isNoteOff() && thru)
             open303Core.noteOn (message.getNoteNumber(), 0, 0);
         else if (message.isAllNotesOff())
             for (int i = 0; i <= 127; ++i)

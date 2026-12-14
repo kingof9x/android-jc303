@@ -173,6 +173,7 @@ class Synth(private val context: Context) {
             obj.put("program", currentProgram)
             obj.put("pattern", Base64.encodeToString(NativeEngine.getPattern(), Base64.NO_WRAP))
             tuningText?.let { obj.put("tuningName", tuningName); obj.put("tuningText", it) }
+            obj.put("wasp", Base64.encodeToString(NativeEngine.waspSave(), Base64.NO_WRAP))
             val tmp = File(stateFile.parentFile, stateFile.name + ".tmp")
             tmp.writeText(obj.toString())
             tmp.renameTo(stateFile)
@@ -195,6 +196,9 @@ class Synth(private val context: Context) {
             currentProgram = obj.optInt("program", 0).coerceIn(0, presets.presets.size - 1)
             obj.optString("pattern").takeIf { it.isNotEmpty() }?.let {
                 NativeEngine.setPattern(Base64.decode(it, Base64.NO_WRAP))
+            }
+            obj.optString("wasp").takeIf { it.isNotEmpty() }?.let {
+                NativeEngine.waspLoad(Base64.decode(it, Base64.NO_WRAP))
             }
             if (obj.has("tuningText")) {
                 tuningText = obj.getString("tuningText")

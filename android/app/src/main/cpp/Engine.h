@@ -14,6 +14,7 @@
 
 #include "Params.h"
 #include "NeuralOverdrive.h"
+#include "Wasp.h"
 
 #include "dsp/open303/rosic_Open303.h"
 #include "dsp/tuning/TuningTable.h"
@@ -46,6 +47,18 @@ public:
     void seqCommand (SeqCommand c) { pendingSeqCommand.store ((int) c, std::memory_order_release); }
     AcidSequencer303& sequencer() { return seq; }
 
+    // ── WASP: the alternative sequencer (one of the two plays at a time) ─────
+    wasp::Player& waspPlayer() { return wasp; }
+    /** Play WASP (stops the Aciduino sequencer) or stop it. */
+    void waspTransport (bool play)
+    {
+        if (play) { waspActive.store (true); pendingSeqCommand.store ((int) SeqCommand::Stop); wasp.requestStart(); }
+        else      wasp.requestStop();
+    }
+    bool isWaspActive() const { return waspActive.load(); }
+    /** Off while WASP takes the notes from MIDI input (Arp, root from MIDI). */
+    void setNoteThru (bool on) { noteThru.store (on); }
+
     // ── overdrive models (never the audio thread) ───────────────────────────
     bool loadOverdriveModel (const std::string& json, std::string& error);
 
@@ -74,6 +87,8 @@ private:
 
     rosic::Open303 open303Core;
     AcidSequencer303 seq;
+    wasp::Player wasp;
+    std::atomic<bool> waspActive { false }, noteThru { true };
 
     // overdrive after the VCA (default) and before it (Pre VCA)
     NeuralOverdrive guitarML;

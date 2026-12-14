@@ -24,7 +24,10 @@ class MidiInput(private val context: Context) {
     private val open = HashMap<Int, Pair<MidiDevice, List<Pair<MidiOutputPort, MidiReceiver>>>>()
 
     /** One parser per port, so running status from two devices never interleaves. */
-    private class Parser : MidiReceiver() {
+    /** Note on / off, on the main thread (WASP's arp and root-from-MIDI). */
+    var onNote: ((note: Int, on: Boolean) -> Unit)? = null
+
+    private inner class Parser : MidiReceiver() {
         private var status = 0
         private val data = IntArray(2)
         private var count = 0
@@ -41,6 +44,12 @@ class MidiInput(private val context: Context) {
                         val needed = when (status and 0xf0) { 0xc0, 0xd0 -> 1; else -> 2 }
                         if (count == needed) {
                             NativeEngine.pushMidi(status, data[0], if (needed == 2) data[1] else 0)
+                            val kind = status and 0xf0
+                            if (kind == 0x90 || kind == 0x80) {
+                                val note = data[0]
+                                val on = kind == 0x90 && data[1] > 0
+                                handler.post { onNote?.invoke(note, on) }
+                            }
                             count = 0                                    // running status
                         }
                     }

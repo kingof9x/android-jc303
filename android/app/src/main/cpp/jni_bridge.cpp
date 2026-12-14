@@ -6,6 +6,7 @@
 #include <android/log.h>
 #include <oboe/Oboe.h>
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -296,3 +297,141 @@ JNI_FN (jboolean, setPattern) (JNIEnv* env, jclass, jbyteArray array)
 }
 
 JNI_FN (void, markSeqOffsetsApplied) (JNIEnv*, jclass) { engine().markSeqOffsetsApplied(); }
+
+// ── WASP (all on the UI thread) ──────────────────────────────────────────────
+namespace
+{
+wasp::Model& waspModel()
+{
+    static wasp::Model model (engine().waspPlayer());
+    return model;
+}
+
+jobjectArray stringArray (JNIEnv* env, int n, const char* (*name) (int))
+{
+    auto array = env->NewObjectArray (n, env->FindClass ("java/lang/String"), nullptr);
+    for (int i = 0; i < n; ++i)
+        env->SetObjectArrayElement (array, i, env->NewStringUTF (name (i)));
+    return array;
+}
+} // namespace
+
+JNI_FN (jobjectArray, waspParamIds) (JNIEnv* env, jclass)
+{
+    return stringArray (env, wasp::NUM_PARAMS, [] (int i) { return wasp::kParamInfo[i].id; });
+}
+JNI_FN (jobjectArray, waspScaleNames) (JNIEnv* env, jclass)
+{
+    return stringArray (env, wasp::kNumScales, [] (int i) { return wasp::kScales[i].name; });
+}
+JNI_FN (jobjectArray, waspDivisionNames) (JNIEnv* env, jclass)
+{
+    return stringArray (env, 8, [] (int i) { return wasp::kDivisions[i].name; });
+}
+
+JNI_FN (jint, waspGet) (JNIEnv*, jclass, jint param) { return waspModel().get (std::clamp ((int) param, 0, wasp::NUM_PARAMS - 1)); }
+JNI_FN (void, waspSet) (JNIEnv*, jclass, jint param, jint value)
+{
+    waspModel().set (param, value);
+    engine().setNoteThru (! waspModel().notesConsumed());
+}
+JNI_FN (void, waspGenerate) (JNIEnv*, jclass) { waspModel().generate(); }
+JNI_FN (jboolean, waspLocked) (JNIEnv*, jclass, jint layer) { return waspModel().locked (layer & 3); }
+JNI_FN (void, waspSetLock) (JNIEnv*, jclass, jint layer, jboolean on) { waspModel().setLock (layer & 3, on); }
+JNI_FN (jint, waspStep) (JNIEnv*, jclass, jint layer, jint step) { return waspModel().stepValue (layer & 3, step); }
+JNI_FN (void, waspSetStep) (JNIEnv*, jclass, jint layer, jint step, jint value) { waspModel().setStepValue (layer & 3, step, value); }
+
+/** [0..15] note | velocity << 8 | active << 16 | slide << 17 | accent << 18; [16] length */
+JNI_FN (void, waspRendered) (JNIEnv* env, jclass, jintArray out)
+{
+    jint v[17] {};
+    const auto& r = waspModel().rendered();
+    for (int i = 0; i < wasp::kSteps; ++i)
+    {
+        const auto& s = r.step[i];
+        v[i] = s.note | (s.velocity << 8) | ((s.active && i < r.length) ? 1 << 16 : 0) | (s.slide ? 1 << 17 : 0) | (s.accent ? 1 << 18 : 0);
+    }
+    v[16] = r.length;
+    env->SetIntArrayRegion (out, 0, 17, v);
+}
+
+/** [0] playing [1] play step [2] bar [3] current slot [4] chain on [5] chain position [6] WASP is the
+    active sequencer [7] a pattern is queued */
+JNI_FN (void, waspPlayState) (JNIEnv* env, jclass, jintArray out)
+{
+    auto& p = engine().waspPlayer();
+    auto& m = waspModel();
+    const jint v[8] = { p.isRunning() ? 1 : 0, p.currentStep(), p.barCount(), m.currentSlot(),
+                        m.chainPlaying() ? 1 : 0, m.chainPosition(), engine().isWaspActive() ? 1 : 0, p.hasQueued() ? 1 : 0 };
+    env->SetIntArrayRegion (out, 0, 8, v);
+}
+
+JNI_FN (void, waspTransport) (JNIEnv*, jclass, jboolean play)
+{
+    if (play)
+        waspModel().onStart();
+    engine().waspTransport (play);
+}
+
+JNI_FN (jboolean, waspSlotFull) (JNIEnv*, jclass, jint i) { return i >= 0 && i < wasp::kSlots && waspModel().slotFull (i); }
+/** 0 store, 1 recall, 2 copy, 3 paste, 4 clear */
+JNI_FN (jboolean, waspSlotOp) (JNIEnv*, jclass, jint op, jint i)
+{
+    auto& m = waspModel();
+    switch (op)
+    {
+        case 0: m.storeSlot (i); return true;
+        case 1: m.recallSlot (i); return true;
+        case 2: m.copySlot (i); return true;
+        case 3: return m.pasteSlot (i);
+        case 4: m.clearSlot (i); return true;
+        default: return false;
+    }
+}
+
+JNI_FN (jintArray, waspChain) (JNIEnv* env, jclass)
+{
+    const auto& c = waspModel().chain();
+    auto array = env->NewIntArray ((jsize) c.size());
+    if (! c.empty())
+        env->SetIntArrayRegion (array, 0, (jsize) c.size(), reinterpret_cast<const jint*> (c.data()));
+    return array;
+}
+JNI_FN (void, waspSetChain) (JNIEnv* env, jclass, jintArray array)
+{
+    const jsize n = std::min<jsize> (env->GetArrayLength (array), wasp::kChainMax);
+    std::vector<int> c ((size_t) n);
+    if (n > 0)
+        env->GetIntArrayRegion (array, 0, n, reinterpret_cast<jint*> (c.data()));
+    waspModel().chain() = c;
+}
+JNI_FN (void, waspChainPlay) (JNIEnv*, jclass, jboolean on) { waspModel().chainPlay (on); }
+
+JNI_FN (void, waspNote) (JNIEnv*, jclass, jint note, jboolean on)
+{
+    if (on) waspModel().noteOn (note);
+    else    waspModel().noteOff (note);
+}
+
+JNI_FN (void, waspPoll) (JNIEnv*, jclass)
+{
+    waspModel().poll();
+    engine().setNoteThru (! waspModel().notesConsumed());
+}
+
+JNI_FN (jbyteArray, waspSave) (JNIEnv* env, jclass)
+{
+    const auto data = waspModel().save();
+    auto array = env->NewByteArray ((jsize) data.size());
+    env->SetByteArrayRegion (array, 0, (jsize) data.size(), reinterpret_cast<const jbyte*> (data.data()));
+    return array;
+}
+JNI_FN (jboolean, waspLoad) (JNIEnv* env, jclass, jbyteArray array)
+{
+    if (array == nullptr) return false;
+    std::vector<uint8_t> data ((size_t) env->GetArrayLength (array));
+    env->GetByteArrayRegion (array, 0, (jsize) data.size(), reinterpret_cast<jbyte*> (data.data()));
+    const bool ok = waspModel().load (data);
+    engine().setNoteThru (! waspModel().notesConsumed());
+    return ok;
+}
