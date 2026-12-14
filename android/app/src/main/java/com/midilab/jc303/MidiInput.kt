@@ -70,7 +70,6 @@ class MidiInput(private val context: Context) {
     private fun openDevice(info: MidiDeviceInfo) {
         val m = manager ?: return
         if (info.outputPortCount == 0 || open.containsKey(info.id)) return
-        if (info.properties.getString(MidiDeviceInfo.PROPERTY_PACKAGE) == context.packageName) return
         m.openDevice(info, { device ->
             if (device == null) return@openDevice
             val ports = (0 until info.outputPortCount).mapNotNull { device.openOutputPort(it) }
