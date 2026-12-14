@@ -8,7 +8,11 @@ mkdir -p "$OUT"
 APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
 
 adb wait-for-device
+# keep system dialogs (the launcher's "isn't responding", the full-screen tip) off the screenshots
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put system accelerometer_rotation 0
+sleep 20   # let the launcher settle after boot
 adb install -r -g "$APK"
 adb logcat -c
 adb shell am start -W -n com.midilab.jc303/.MainActivity
@@ -26,6 +30,8 @@ to_px() {  # virtual x y -> screen x y
 }
 
 shot() {
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
+  sleep 1
   adb exec-out screencap -p > "$OUT/$1.png"
   echo "=====BEGIN $1.png====="
   base64 -w 0 "$OUT/$1.png"; echo
@@ -33,6 +39,7 @@ shot() {
 }
 
 shot 01-launch
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
 adb shell input tap $(to_px 497 365)      # PLAY/STOP
 sleep 3
 shot 02-playing
