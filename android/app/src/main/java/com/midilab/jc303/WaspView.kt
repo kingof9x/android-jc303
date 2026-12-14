@@ -168,7 +168,7 @@ class WaspView(context: Context, private val synth: Synth, private val gui: GuiA
     // ── header ───────────────────────────────────────────────────────────────
     private fun buildHeader() {
         controls += Button(RectF(12f, 10f, 96f, 46f), { "< 303" }, onTap = { host?.back() })
-        controls += object : Button(RectF(212f, 10f, 276f, 46f), { "" }, lit = { running() },
+        controls += object : Button(RectF(232f, 10f, 292f, 46f), { "" }, lit = { running() },
             onTap = { NativeEngine.waspTransport(!running()) }) {
             override fun draw(c: Canvas) {
                 super.draw(c)
@@ -186,8 +186,8 @@ class WaspView(context: Context, private val synth: Synth, private val gui: GuiA
                 }
             }
         }
-        controls += Button(RectF(286f, 10f, 316f, 46f), { "<" }, onTap = { nudgeTempo(-1) })
-        controls += object : Control(RectF(318f, 10f, 420f, 46f)) {
+        controls += Button(RectF(300f, 10f, 328f, 46f), { "<" }, onTap = { nudgeTempo(-1) })
+        controls += object : Control(RectF(330f, 10f, 424f, 46f)) {
             override val wantsDrag = true
             private var acc = 0f
             override fun draw(c: Canvas) {
@@ -205,8 +205,8 @@ class WaspView(context: Context, private val synth: Synth, private val gui: GuiA
                 while (abs(acc) >= 4f) { nudgeTempo(if (acc > 0) 1 else -1); acc -= if (acc > 0) 4f else -4f }
             }
         }
-        controls += Button(RectF(422f, 10f, 452f, 46f), { ">" }, onTap = { nudgeTempo(1) })
-        controls += Button(RectF(466f, 10f, 566f, 46f), { Wasp.MODE.text(Wasp[Wasp.MODE]) }, lit = { Wasp[Wasp.MODE] == 1 },
+        controls += Button(RectF(426f, 10f, 454f, 46f), { ">" }, onTap = { nudgeTempo(1) })
+        controls += Button(RectF(466f, 10f, 570f, 46f), { Wasp.MODE.text(Wasp[Wasp.MODE]) }, lit = { Wasp[Wasp.MODE] == 1 },
             onTap = { Wasp[Wasp.MODE] = 1 - Wasp[Wasp.MODE]; if (Wasp[Wasp.MODE] == 0) releaseKeyboard() })
         val tabs = listOf("MAIN", "EDIT", "SLOTS")
         tabs.forEachIndexed { i, t ->
@@ -655,10 +655,10 @@ class WaspView(context: Context, private val synth: Synth, private val gui: GuiA
         canvas.drawRect(0f, 0f, W, 56f, paint)
         paint.color = AMBER
         for (i in 0 until 4) canvas.drawRect(104f + i * 9f, 14f, 108f + i * 9f, 42f, paint)
-        lcd.textSize = 18f
+        lcd.textSize = 16f
         lcd.textAlign = Paint.Align.LEFT
         lcd.color = AMBER
-        canvas.drawText("WASP", 140f, 37f, lcd)
+        canvas.drawText("WASP", 142f, 36f, lcd)
         lcd.color = LCD
         paint.color = LINE
         canvas.drawRect(0f, 56f, W, 57f, paint)
