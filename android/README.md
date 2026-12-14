@@ -88,7 +88,7 @@ generate new notes, or keep the notes and generate new rhythms.
 WASP follows MIDI clock when Sync Mode (Sequencer page of the 303 menu) is Midi Clock. Its patterns,
 slots and chain are saved with the app.
 
-WASP is inspired by the feature set of STING, a commercial acid sequencer by Iftah Gabbai. It is a
+WASP is inspired by the feature set of STING, a commercial acid sequencer from if-tah.com. It is a
 separate implementation, built from STING's published manual; it uses none of STING's code or
 artwork.
 
